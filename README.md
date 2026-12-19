@@ -13,7 +13,8 @@ It also works offline: download `index.html` and open it in any browser.
 Everything runs locally in your browser. There is no server and no upload — the
 CSV you pick is read on your device and never sent anywhere. Imported sessions
 and rule edits are kept only in your browser's local storage so they survive a
-refresh; **Clear all data** wipes them. This repository contains no sample or
+refresh. **Import more** appends another file (exact duplicates are skipped,
+or choose Replace in the preview); **Clear all data** wipes everything. This repository contains no sample or
 real employee data.
 
 ## How gaps are counted
