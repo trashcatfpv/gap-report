@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gap Report — Break Log Audit</title>
+<meta name="description" content="Client-side break-gap audit for equipment login logs. Runs entirely in your browser; nothing is uploaded.">
+<style>
+  :root{
+    --bg:#f7f5f0; --surface:#ffffff; --text:#1c1a17; --dim:#6b665e;
+    --border:#ddd6ca; --accent:#b3261e; --accent-soft:#fdeceb; --accent-ink:#8c1d18;
+    --info-soft:#eef3fb; --danger:#b3261e; --radius:8px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#171512; --surface:#221f1b; --text:#f0ece5; --dim:#a89f92;
+      --border:#3a352e; --accent:#e5534b; --accent-soft:#3a2320; --accent-ink:#ff9d97;
+      --info-soft:#1e2a3a; --danger:#ff9d97; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.45}
+  main{max-width:880px;margin:0 auto;padding:20px 16px 64px}
+  h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}
+  h2{font-size:18px;letter-spacing:-.01em;margin:0}
+  h3{font-size:15px;margin:0}
+  .sub{color:var(--dim);font-size:14px;max-width:65ch;margin:0 0 16px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+  .card{border:1px solid var(--border);background:var(--surface);padding:14px;margin-bottom:16px;border-radius:var(--radius)}
+  .grid{display:grid;gap:16px}
+  @media(min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+  .btn{display:inline-block;border-radius:var(--radius);background:var(--text);color:var(--bg);
+    padding:8px 16px;font-size:14px;font-weight:600;border:1px solid var(--text);cursor:pointer}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn-ghost{background:transparent;color:var(--text);border:1px solid var(--border);font-weight:500}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  label.file-btn{cursor:pointer}
+  label.file-btn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+  input[type=text],input[type=time],input[type=number],textarea{
+    width:100%;border-radius:var(--radius);border:1px solid var(--border);
+    background:var(--surface);color:var(--text);padding:8px 10px;font-size:14px}
+  textarea{height:112px;font-size:12px}
+  .field label{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;
+    text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .dim{color:var(--dim)} .small{font-size:13px} .tiny{font-size:12px}
+  .err{color:var(--danger);font-size:14px}
+  .notice{border:1px solid var(--border);background:var(--info-soft);padding:8px 12px;font-size:14px;border-radius:var(--radius)}
+  .mapping{border:1px solid var(--border);background:var(--info-soft);padding:8px 10px;margin-bottom:12px;border-radius:var(--radius)}
+  .mapping p{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:0 0 4px}
+  .mapping ul,.plain{list-style:none;margin:0;padding:0}
+  .preview-list{max-height:256px;overflow-y:auto;border:1px solid var(--border);margin-bottom:12px}
+  .preview-list li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;
+    padding:6px 10px;font-size:14px;border-top:1px solid var(--border)}
+  .preview-list li:first-child{border-top:none}
+  .toggle{display:flex;border:1px solid var(--border);border-radius:var(--radius);padding:2px}
+  .toggle button{border:0;background:transparent;color:var(--dim);padding:4px 10px;
+    font-size:12px;font-weight:600;border-radius:6px;cursor:pointer}
+  .toggle button[aria-pressed=true]{background:var(--accent);color:#fff}
+  .toggle button.alt[aria-pressed=true]{background:var(--text);color:var(--bg)}
+  .head-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .assoc{margin-bottom:24px}
+  .assoc-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;
+    border-bottom:2px solid var(--text);padding-bottom:4px;margin-bottom:12px}
+  .date-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:12px 0 6px}
+  .gap{border-left:4px solid var(--border);background:var(--surface);padding:10px 12px;margin-bottom:6px}
+  .gap.violation{border-left-color:var(--accent);background:var(--accent-soft)}
+  .gap .times{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px}
+  .gap .dur{font-size:18px;font-weight:700}
+  .gap.violation .dur{color:var(--accent-ink)}
+  .gap .viol{font-size:12px;font-weight:600;color:var(--accent-ink);margin:4px 0 0}
+  .empty{border:1px dashed var(--border);padding:32px 16px;text-align:center;border-radius:var(--radius)}
+  .rule-row{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--border)}
+  .rule-row:first-of-type{border-top:none}
+  .rule-fields{display:grid;grid-template-columns:repeat(3,minmax(90px,1fr));gap:8px;margin-top:6px}
+  .session-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;
+    padding:6px 10px;font-size:14px;border-top:1px solid var(--border)}
+  .session-row:first-child{border-top:none}
+  .session-row button{margin-left:auto}
+  .link-btn{background:none;border:0;color:var(--danger);font-size:12px;cursor:pointer;padding:2px 4px}
+  footer{color:var(--dim);font-size:12px;margin-top:32px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Gap Report</h1>
+  <p class="sub">Break log audit for equipment login sessions. A gap counts only between a real
+    logoff and the same person's next logon on the same date — nothing is assumed before the
+    first logon or after the last logoff. Gaps under 5 minutes are equipment swaps and are
+    never counted. <strong>Everything runs locally in your browser; no file or data is uploaded
+    anywhere.</strong> Imported sessions and rule edits are kept only in this browser's local
+    storage — use “Clear all data” to wipe them.</p>
+
+  <section class="card" aria-label="Add log data">
+    <h2 style="margin-bottom:4px">Add logs</h2>
+    <p class="small dim" style="margin-top:0">Upload a CSV export (columns are matched to the log
+      fields by header name automatically — split date/time columns and all), or paste report
+      rows. You'll see the column match and every row in a preview before anything is imported,
+      and any row that can't be read is flagged, never guessed.</p>
+
+    <div class="card" style="margin-bottom:16px">
+      <p class="tiny dim" style="font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-top:0">
+        Operator for this report (only used when the rows themselves have no name)</p>
+      <div class="row2">
+        <div class="field"><label for="fb-name">Name</label>
+          <input type="text" id="fb-name" placeholder="As printed on the report"></div>
+        <div class="field"><label for="fb-emp">Employee no.</label>
+          <input type="text" id="fb-emp" class="mono" inputmode="numeric" placeholder="Optional"></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card" style="margin:0">
+        <h3>CSV file</h3>
+        <p class="small dim">Upload the report's .csv export. Its columns are matched automatically.</p>
+        <!-- The input lives inside its label so tapping the label opens the picker
+             natively. A display:none input opened by a scripted click() is silently
+             ignored by some phone webviews — the tap did nothing at all. sr-only
+             keeps it rendered, not none. -->
+        <label class="btn file-btn">Choose CSV file…
+          <input type="file" id="csv-file" class="sr-only"
+                 accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="Choose a CSV file">
+        </label>
+        <p class="small dim" id="csv-status" hidden></p>
+        <p class="err" id="file-error" hidden></p>
+      </div>
+      <div class="card" style="margin:0">
+        <h3>Paste rows</h3>
+        <p class="small dim">Paste the table rows copied from the report page, with or without the header row.</p>
+        <textarea id="paste" class="mono" aria-label="Paste report rows"
+          placeholder="Doe, Jane&#9;1234567&#9;PR&#9;10592184&#9;08/01/26 06:40:46 AM EDT&#9;08/01/26 07:28:34 AM EDT"></textarea>
+        <button type="button" class="btn" id="paste-btn" style="margin-top:8px" disabled>Read pasted rows</button>
+      </div>
+    </div>
+
+    <p class="notice" id="notice" hidden style="margin-top:16px"></p>
+    <div id="preview" hidden style="margin-top:16px;scroll-margin-top:16px"></div>
+  </section>
+
+  <section aria-label="Gap results">
+    <div class="head-row">
+      <h2 id="gaps-title">Break violations</h2>
+      <div class="toggle" role="group" aria-label="Gap filter">
+        <button type="button" id="filter-viol" aria-pressed="true">Violations only</button>
+        <button type="button" id="filter-all" class="alt" aria-pressed="false">All gaps ≥ 5m</button>
+      </div>
+    </div>
+    <div id="export-row" hidden style="margin-bottom:16px">
+      <button type="button" class="btn" id="export-png">Export as image</button>
+      <button type="button" class="btn btn-ghost" id="export-csv">Download gaps CSV</button>
+      <span class="tiny dim">Exports the view above — switch the filter first to export the other view.</span>
+      <p class="err" id="export-error" hidden></p>
+      <div id="export-preview" hidden style="margin-top:12px"></div>
+    </div>
+    <div id="gaps"></div>
+  </section>
+
+  <section class="card" aria-label="Break windows" style="margin-top:24px">
+    <h2>Break windows</h2>
+    <p class="small dim">A gap is a violation when it overlaps a window and its full duration
+      exceeds that window's limit. Edit a window or limit and the findings update immediately.</p>
+    <div id="rules"></div>
+    <button type="button" class="btn btn-ghost" id="rules-reset" style="margin-top:12px">Reset to default windows</button>
+  </section>
+
+  <section class="card" aria-label="Logged sessions">
+    <div class="head-row">
+      <h2>Log sessions</h2>
+      <button type="button" class="btn btn-ghost" id="clear-all">Clear all data</button>
+    </div>
+    <div id="sessions"></div>
+  </section>
+
+  <footer>Gaps are counted only between a real logoff and the next logon on the same date.
+    Gaps under 5 minutes are equipment swaps and are never counted.</footer>
+</main>
+
+<script>
+"use strict";
+/* =====================================================================
+   Gap Report — standalone client-side break log audit.
+   Parser + gap engine ported 1:1 from the original space so results match:
+   - CSV auto-map by header name (incl. split Last/First name, split
+     Logon/Logoff Date + Time + Timezone columns; timezone columns are
+     labels, never times), title blocks above the header are skipped,
+     headerless rows fall back to standard column order.
+   - Gaps only between a real logoff and the same person's next logon on
+     the same date; duration < 5 min excluded; violation = overlaps an
+     enabled rule window AND full duration > that window's threshold.
+   No network calls. State persists in localStorage only.
+   ===================================================================== */
+
+// ---------- Parser ----------
+var FIELD_LABELS = {
+  name:"Associate", lastName:"Last name", firstName:"First name",
+  employeeNo:"Employee no.", date:"Date", logonDate:"Logon date",
+  logoffDate:"Logoff date", equipment:"Equipment type", unitId:"Equipment ID",
+  serial:"Serial no.", logon:"Logon", logoff:"Logoff"
+};
+var FIELD_ORDER = ["name","lastName","firstName","employeeNo","logonDate","date",
+  "logoffDate","equipment","unitId","serial","logon","logoff"];
+var HEADER_ALIASES = {
+  name:["name","operator","operator name","associate","associate name","employee","employee name","user","login name"],
+  lastName:["last name","surname","family name"],
+  firstName:["first name","given name"],
+  employeeNo:["employee no","employee no.","employee number","employee #","emp no","emp #","operator id","operator no","operator number","badge","badge no","user id"],
+  date:["date","work date","day"],
+  logonDate:["logon date","login date","logon day"],
+  logoffDate:["logoff date","logout date","logoff day"],
+  equipment:["equipment","equipment type","type","model","truck","vehicle","device","equipment model"],
+  unitId:["id","unit id","equipment id","unit no","unit number","truck id"],
+  serial:["serial","serial no","serial no.","serial number","asset","asset no","asset number","truck no","truck number","vehicle id","unit"],
+  logon:["logon","logon time","login","login time","start","start time","on","time on"],
+  logoff:["logoff","logoff time","logout","logout time","end","end time","off","time off"]
+};
+function normalizeHeader(h){
+  return h.replace(/^\uFEFF/,"").trim().toLowerCase()
+    .replace(/[_.]+/g," ").replace(/\s+/g," ");
+}
+function matchField(header){
+  var n = normalizeHeader(header);
+  if (/time ?zone/.test(n)) return null;
+  for (var field in HEADER_ALIASES){
+    if (HEADER_ALIASES[field].indexOf(n) !== -1) return field;
+  }
+  if (/last|surname|family/.test(n) && /name/.test(n)) return "lastName";
+  if (/first|given/.test(n) && /name/.test(n)) return "firstName";
+  if (/log ?on|login/.test(n) && /date|day/.test(n)) return "logonDate";
+  if (/log ?off|logout/.test(n) && /date|day/.test(n)) return "logoffDate";
+  if (/log ?on|login|start/.test(n) && /time|date/.test(n)) return "logon";
+  if (/log ?off|logout|end/.test(n) && /time|date/.test(n)) return "logoff";
+  if (/serial|asset/.test(n)) return "serial";
+  if (/employee|operator|badge/.test(n) && /no|number|id|#/.test(n)) return "employeeNo";
+  if (/name|operator|associate|employee/.test(n)) return "name";
+  if (/date|day/.test(n)) return "date";
+  if (/equip|model|type|truck|vehicle/.test(n)) return "equipment";
+  return null;
+}
+function splitLine(line, delim){
+  var out=[], cur="", inQuotes=false;
+  for (var i=0;i<line.length;i++){
+    var ch=line[i];
+    if (inQuotes){
+      if (ch==='"'){
+        if (line[i+1]==='"'){ cur+='"'; i++; } else inQuotes=false;
+      } else cur+=ch;
+    } else if (ch==='"') inQuotes=true;
+    else if (ch===delim){ out.push(cur); cur=""; }
+    else cur+=ch;
+  }
+  out.push(cur);
+  return out.map(function(s){return s.trim();});
+}
+function parseDate(raw){
+  var s=raw.trim(), m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
+  m=/^(\d{1,2})[/](\d{1,2})[/](\d{2,4})/.exec(s);
+  if (m){
+    var y=Number(m[3]); if (y<100) y+=2000;
+    return y+"-"+String(m[1]).padStart(2,"0")+"-"+String(m[2]).padStart(2,"0");
+  }
+  return null;
+}
+function parseTimeOfDay(raw){
+  var s=raw.trim().toUpperCase();
+  var m=/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/.exec(s);
+  if (!m) return null;
+  var h=Number(m[1]), min=Number(m[2]), sec=m[3]?Number(m[3]):0, ap=m[4];
+  if (ap==="AM"){ if (h===12) h=0; }
+  else if (ap==="PM"){ if (h!==12) h+=12; }
+  if (h>23||min>59||sec>59) return null;
+  return h*3600+min*60+sec;
+}
+function parseTimestamp(raw){
+  var s=raw.trim().replace(/\s+(EDT|EST|CDT|CST|MDT|MST|PDT|PST|UTC|GMT|ET|CT|MT|PT)$/i,"");
+  var m=/^(\d{4}-\d{1,2}-\d{1,2})[T\s]+(.+)$/.exec(s);
+  if (m){
+    var sec1=parseTimeOfDay(m[2]); if (sec1===null) return null;
+    return {date:parseDate(m[1]), sec:sec1};
+  }
+  m=/^(\d{1,2}\/\d{1,2}\/\d{2,4})\s+(.+)$/.exec(s);
+  if (m){
+    var sec2=parseTimeOfDay(m[2]); if (sec2===null) return null;
+    return {date:parseDate(m[1]), sec:sec2};
+  }
+  var sec=parseTimeOfDay(s);
+  if (sec!==null) return {date:null, sec:sec};
+  return null;
+}
+function detectDelim(line){
+  return line.indexOf("\t")!==-1 ? "\t" : line.indexOf(";")!==-1 ? ";" : ",";
+}
+function parseLogText(text, fallback){
+  fallback = fallback || {};
+  var rows=[], errors=[], notes=[];
+  var entries=text.split(/\r?\n/)
+    .map(function(line,i){return {line:line,lineNo:i+1};})
+    .filter(function(e){return e.line.trim()!=="";});
+  if (entries.length===0)
+    return {rows:rows,errors:["Nothing to import — the input was empty."],mapping:null,notes:notes};
+
+  var headerAt=-1, delim=detectDelim(entries[0].line), fieldMap=new Map();
+  var scan=Math.min(entries.length,15);
+  for (var k=0;k<scan;k++){
+    var d=detectDelim(entries[k].line), fm=new Map();
+    splitLine(entries[k].line,d).forEach(function(cell,i){
+      var f=matchField(cell); if (f) fm.set(i,f);
+    });
+    var fields=new Set(fm.values());
+    if (fm.size>=2 && fields.has("logon") && fields.has("logoff")){
+      headerAt=k; delim=d; fieldMap=fm; break;
+    }
+  }
+
+  var mapping=null, idx={}, dataStart=0;
+  if (headerAt>=0){
+    dataStart=headerAt+1;
+    fieldMap.forEach(function(f,i){ if (idx[f]===undefined) idx[f]=i; });
+    var headerCells=splitLine(entries[headerAt].line,delim);
+    mapping=FIELD_ORDER.filter(function(f){return idx[f]!==undefined;})
+      .map(function(f){return {field:f,label:FIELD_LABELS[f]||f,column:headerCells[idx[f]]||""};});
+    if (headerAt>0)
+      notes.push("Skipped "+headerAt+" line"+(headerAt===1?"":"s")+
+        " above the column headers (the report's title block).");
+    if (idx.name===undefined && idx.lastName===undefined &&
+        idx.firstName===undefined && !fallback.associateName)
+      notes.push("The file has no name column and no operator is set above, so any row without a name will be skipped.");
+  } else {
+    idx={name:0,employeeNo:1,equipment:2,serial:3,logon:4,logoff:5};
+    notes.push("No header row found, so columns were read in the standard order: Name, Employee No., Equipment Type, Serial No., Logon Time, Logoff Time.");
+  }
+
+  for (var j=dataStart;j<entries.length;j++){
+    var entry=entries[j], lineNo=entry.lineNo;
+    var cells=splitLine(entry.line,delim);
+    var get=function(field){
+      var i=idx[field]; return i===undefined ? "" : (cells[i]||"");
+    };
+    var lastName=get("lastName"), firstName=get("firstName");
+    var splitName=(lastName||firstName)
+      ? [lastName,firstName].filter(function(p){return p!=="";}).join(", ") : "";
+    var name=get("name")||splitName||fallback.associateName||"";
+    var employeeNo=get("employeeNo")||fallback.employeeNo||"";
+    var logonRaw=get("logon"), logoffRaw=get("logoff");
+    if (!name||!logonRaw||!logoffRaw){
+      errors.push("Line "+lineNo+": skipped — needs a name, a logon time, and a logoff time.");
+      continue;
+    }
+    var logon=parseTimestamp(logonRaw), logoff=parseTimestamp(logoffRaw);
+    if (!logon||!logoff){
+      errors.push('Line '+lineNo+': skipped — logon or logoff time could not be read ("'+logonRaw+'" / "'+logoffRaw+'").');
+      continue;
+    }
+    var logonDateCell=get("logonDate"), dateCell=get("date"), logoffDateCell=get("logoffDate");
+    var date=(logonDateCell?parseDate(logonDateCell):null)
+      || (dateCell?parseDate(dateCell):null)
+      || logon.date || logoff.date
+      || (logoffDateCell?parseDate(logoffDateCell):null);
+    if (!date){
+      errors.push("Line "+lineNo+": skipped — no readable date. Add a date column or include the date in the logon/logoff times.");
+      continue;
+    }
+    rows.push({
+      associateName:name, employeeNo:employeeNo, workDate:date,
+      equipmentType:get("unitId")||get("equipment"), serialNo:get("serial"),
+      logonSec:logon.sec, logoffSec:logoff.sec
+    });
+  }
+  return {rows:rows,errors:errors,mapping:mapping,notes:notes};
+}
+
+// ---------- Gap engine (identical rules to the original space) ----------
+var MIN_GAP_SEC = 5*60; // under 5 minutes = equipment swap, never a gap
+var DEFAULT_RULES = [
+  {id:1,label:"Morning break",  windowStartSec:8*3600+45*60,  windowEndSec:9*3600+45*60,   thresholdMin:20,enabled:true},
+  {id:2,label:"Lunch",          windowStartSec:11*3600+45*60, windowEndSec:13*3600+25*60,  thresholdMin:35,enabled:true},
+  {id:3,label:"Afternoon break",windowStartSec:14*3600+45*60, windowEndSec:15*3600+50*60,  thresholdMin:20,enabled:true}
+];
+function computeGaps(sessions, rules){
+  var enabled=rules.filter(function(r){return r.enabled;});
+  var byKey=new Map();
+  sessions.forEach(function(s){
+    var key=s.associateName.toLowerCase()+"|"+s.employeeNo+"|"+s.workDate;
+    if (byKey.has(key)) byKey.get(key).push(s); else byKey.set(key,[s]);
+  });
+  var gaps=[];
+  byKey.forEach(function(list){
+    var sorted=list.slice().sort(function(a,b){
+      return a.logonSec-b.logonSec || a.logoffSec-b.logoffSec;
+    });
+    for (var i=0;i+1<sorted.length;i++){
+      var prev=sorted[i], next=sorted[i+1];
+      var gapStart=prev.logoffSec, gapEnd=next.logonSec, duration=gapEnd-gapStart;
+      if (duration<MIN_GAP_SEC) continue;
+      var violations=enabled.filter(function(r){
+        return gapStart<r.windowEndSec && gapEnd>r.windowStartSec &&
+               duration>r.thresholdMin*60;
+      }).map(function(r){
+        return {ruleId:r.id,ruleLabel:r.label,windowStartSec:r.windowStartSec,
+                windowEndSec:r.windowEndSec,thresholdMin:r.thresholdMin};
+      });
+      gaps.push({
+        associateName:prev.associateName, employeeNo:prev.employeeNo,
+        workDate:prev.workDate, gapStartSec:gapStart, gapEndSec:gapEnd,
+        durationSec:duration, prevEquipment:prev.equipmentType,
+        prevSerial:prev.serialNo, nextEquipment:next.equipmentType,
+        nextSerial:next.serialNo, violations:violations
+      });
+    }
+  });
+  gaps.sort(function(a,b){
+    return a.associateName.localeCompare(b.associateName) ||
+           a.workDate.localeCompare(b.workDate) ||
+           a.gapStartSec-b.gapStartSec;
+  });
+  return gaps;
+}
+
+// ---------- Formatting ----------
+function fmtTime(sec){
+  var h24=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
+  var ap=h24>=12?"PM":"AM", h=h24%12===0?12:h24%12;
+  return h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")+" "+ap;
+}
+function fmtTimeShort(sec){
+  var h24=Math.floor(sec/3600), m=Math.floor((sec%3600)/60);
+  var ap=h24>=12?"PM":"AM", h=h24%12===0?12:h24%12;
+  return h+":"+String(m).padStart(2,"0")+" "+ap;
+}
+function fmtDur(sec){
+  var m=Math.floor(sec/60), s=sec%60;
+  return s===0 ? m+"m" : m+"m "+String(s).padStart(2,"0")+"s";
+}
+function fmtDate(iso){
+  var p=iso.split("-"), months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var dow=new Date(iso+"T00:00:00").toLocaleDateString("en-US",{weekday:"short"});
+  return dow+", "+(months[Number(p[1])-1]||p[1])+" "+Number(p[2])+", "+p[0];
+}
+function secToInput(sec){
+  return String(Math.floor(sec/3600)).padStart(2,"0")+":"+
+         String(Math.floor((sec%3600)/60)).padStart(2,"0");
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+// Exposed for headless tests; harmless in the browser.
+var GapReport={parseLogText:parseLogText,computeGaps:computeGaps,
+  DEFAULT_RULES:DEFAULT_RULES,MIN_GAP_SEC:MIN_GAP_SEC,
+  parseDate:parseDate,parseTimeOfDay:parseTimeOfDay};
+if (typeof window!=="undefined") window.GapReport=GapReport;
+if (typeof module!=="undefined" && module.exports) module.exports=GapReport;
+
+// ---------- App (browser only) ----------
+if (typeof document!=="undefined"){
+  var LS_KEY="gap-report-v1";
+  var state={sessions:[],rules:JSON.parse(JSON.stringify(DEFAULT_RULES))};
+  try{
+    var saved=JSON.parse(localStorage.getItem(LS_KEY)||"null");
+    if (saved && Array.isArray(saved.sessions) && Array.isArray(saved.rules)) state=saved;
+  }catch(e){/* fresh start */}
+  var violationsOnly=true, pending=null, pendingSource=null, csvFileName=null;
+
+  function save(){ try{ localStorage.setItem(LS_KEY,JSON.stringify(state)); }catch(e){} }
+  function $(id){ return document.getElementById(id); }
+
+  function groupedGaps(){
+    var all=computeGaps(state.sessions,state.rules);
+    var shown=violationsOnly?all.filter(function(g){return g.violations.length>0;}):all;
+    var byAssoc=new Map();
+    shown.forEach(function(g){
+      var key=g.associateName+"|"+g.employeeNo;
+      if (!byAssoc.has(key)) byAssoc.set(key,new Map());
+      var dates=byAssoc.get(key);
+      if (!dates.has(g.workDate)) dates.set(g.workDate,[]);
+      dates.get(g.workDate).push(g);
+    });
+    return {all:all,shown:shown,
+      grouped:[...byAssoc.entries()].sort(function(a,b){return a[0].localeCompare(b[0]);})};
+  }
+
+  function renderGaps(){
+    $("gaps-title").textContent=violationsOnly?"Break violations":"All gaps";
+    $("filter-viol").setAttribute("aria-pressed",String(violationsOnly));
+    $("filter-all").setAttribute("aria-pressed",String(!violationsOnly));
+    var r=groupedGaps();
+    $("export-row").hidden=r.shown.length===0;
+    if (r.shown.length===0){
+      var has=state.sessions.length>0;
+      $("gaps").innerHTML='<div class="empty"><p style="font-weight:500;margin:0">'+
+        (!has?"No log data yet":violationsOnly?"No violations in the loaded logs":
+          "No gaps of 5 minutes or more in the loaded logs")+"</p>"+
+        '<p class="small dim" style="max-width:42ch;margin:4px auto 0">'+
+        (!has?"Add a CSV export or pasted report rows above. Findings appear here, by associate and date.":
+          violationsOnly?"Every off-equipment gap in the windows stayed within its limit — or fell outside the audited windows.":
+          "Sessions run back-to-back with less than 5 minutes between logoff and the next logon, which counts as an equipment swap.")+
+        "</p></div>";
+      return;
+    }
+    $("gaps").innerHTML=r.grouped.map(function(entry){
+      var parts=entry[0].split("|"), name=parts[0], empNo=parts[1]||"";
+      var dates=[...entry[1].entries()].sort(function(a,b){return a[0].localeCompare(b[0]);});
+      return '<div class="assoc"><div class="assoc-head"><h3>'+esc(name)+"</h3>"+
+        (empNo?'<span class="mono tiny dim">#'+esc(empNo)+"</span>":"")+"</div>"+
+        dates.map(function(de){
+          return '<p class="date-label">'+esc(fmtDate(de[0]))+"</p>"+
+            de[1].map(function(g){
+              var isV=g.violations.length>0;
+              return '<div class="gap'+(isV?" violation":"")+'">'+
+                '<div class="times"><span class="mono" style="font-weight:600">'+
+                  fmtTime(g.gapStartSec)+" → "+fmtTime(g.gapEndSec)+"</span>"+
+                '<span class="mono dur">'+fmtDur(g.durationSec)+"</span></div>"+
+                '<p class="tiny dim" style="margin:2px 0 0">Off '+esc(g.prevEquipment||"equipment")+
+                  (g.prevSerial?" · "+esc(g.prevSerial):"")+" → back on "+
+                  esc(g.nextEquipment||"equipment")+
+                  (g.nextSerial?" · "+esc(g.nextSerial):"")+"</p>"+
+                (violationsOnly?g.violations.map(function(v){
+                  return '<p class="viol">'+esc(v.ruleLabel)+" window "+
+                    fmtTimeShort(v.windowStartSec)+"–"+fmtTimeShort(v.windowEndSec)+
+                    " · over the "+v.thresholdMin+"m limit by "+
+                    fmtDur(g.durationSec-v.thresholdMin*60)+"</p>";
+                }).join(""):"")+"</div>";
+            }).join("");
+        }).join("")+"</div>";
+    }).join("");
+  }
+
+  function renderRules(){
+    $("rules").innerHTML=state.rules.map(function(r,i){
+      return '<div class="rule-row"><div><strong>'+esc(r.label)+"</strong> "+
+        '<span class="small dim">'+fmtTimeShort(r.windowStartSec)+"–"+fmtTimeShort(r.windowEndSec)+
+        " · limit "+r.thresholdMin+"m</span>"+
+        '<div class="rule-fields">'+
+        '<div class="field"><label>Window start</label><input type="time" data-rule="'+i+'" data-k="windowStartSec" value="'+secToInput(r.windowStartSec)+'"></div>'+
+        '<div class="field"><label>Window end</label><input type="time" data-rule="'+i+'" data-k="windowEndSec" value="'+secToInput(r.windowEndSec)+'"></div>'+
+        '<div class="field"><label>Limit (min)</label><input type="number" min="1" max="720" data-rule="'+i+'" data-k="thresholdMin" value="'+r.thresholdMin+'"></div>'+
+        "</div></div>"+
+        '<label class="small"><input type="checkbox" data-rule="'+i+'" data-k="enabled"'+(r.enabled?" checked":"")+"> On</label></div>";
+    }).join("");
+    $("rules").querySelectorAll("input").forEach(function(inp){
+      inp.addEventListener("change",function(){
+        var r=state.rules[Number(inp.dataset.rule)], k=inp.dataset.k;
+        if (k==="enabled") r.enabled=inp.checked;
+        else if (k==="thresholdMin"){
+          var v=parseInt(inp.value,10);
+          if (v>=1&&v<=720) r.thresholdMin=v;
+        } else {
+          var sec=parseTimeOfDay(inp.value);
+          if (sec!==null) r[k]=sec;
+        }
+        save(); renderRules(); renderGaps();
+      });
+    });
+  }
+
+  function renderSessions(){
+    if (state.sessions.length===0){
+      $("sessions").innerHTML='<p class="small dim">No sessions stored yet. Import a CSV or paste rows above and the raw rows land here.</p>';
+      return;
+    }
+    var sorted=state.sessions.map(function(s,i){return {s:s,i:i};}).sort(function(a,b){
+      return a.s.associateName.localeCompare(b.s.associateName)||
+             a.s.workDate.localeCompare(b.s.workDate)||a.s.logonSec-b.s.logonSec;
+    });
+    $("sessions").innerHTML='<p class="small dim">'+state.sessions.length+" session"+
+      (state.sessions.length===1?"":"s")+' stored in this browser.</p><div style="border:1px solid var(--border)">'+
+      sorted.map(function(x){
+        var s=x.s;
+        return '<div class="session-row"><span style="font-weight:600">'+esc(s.associateName)+"</span>"+
+          '<span class="mono tiny dim">'+esc(fmtDate(s.workDate))+" · "+fmtTime(s.logonSec)+" → "+fmtTime(s.logoffSec)+"</span>"+
+          '<span class="tiny dim">'+esc(s.equipmentType)+(s.serialNo?" · "+esc(s.serialNo):"")+"</span>"+
+          '<button type="button" class="link-btn" data-del="'+x.i+'">Delete</button></div>';
+      }).join("")+"</div>";
+    $("sessions").querySelectorAll("[data-del]").forEach(function(btn){
+      btn.addEventListener("click",function(){
+        state.sessions.splice(Number(btn.dataset.del),1);
+        save(); renderSessions(); renderGaps();
+      });
+    });
+  }
+
+  function renderAll(){ renderGaps(); renderRules(); renderSessions(); }
+
+  function showPreview(parsed, source){
+    pending=parsed; pendingSource=source;
+    var box=$("preview");
+    var html='<div class="card" style="margin:0"><h3>'+parsed.rows.length+" "+
+      (parsed.rows.length===1?"row":"rows")+" ready to import"+
+      (source==="csv"&&csvFileName?' <span class="dim" style="font-weight:500">· from '+esc(csvFileName)+"</span>":"")+"</h3>";
+    if (parsed.mapping){
+      html+='<div class="mapping" style="margin-top:12px"><p>Columns matched automatically</p><ul>'+
+        parsed.mapping.map(function(m){
+          return '<li class="small"><span class="mono tiny">“'+esc(m.column)+'”</span> <span class="dim">→</span> '+esc(m.label)+"</li>";
+        }).join("")+"</ul></div>";
+    }
+    if (parsed.notes.length)
+      html+='<ul class="plain" style="margin-bottom:12px">'+parsed.notes.map(function(n){
+        return '<li class="small dim">'+esc(n)+"</li>";}).join("")+"</ul>";
+    if (parsed.errors.length)
+      html+='<ul class="plain" style="margin-bottom:12px">'+parsed.errors.map(function(e){
+        return '<li class="err">'+esc(e)+"</li>";}).join("")+"</ul>";
+    if (parsed.rows.length){
+      html+='<ul class="preview-list plain">'+parsed.rows.map(function(r){
+        return "<li><span style=\"font-weight:600\">"+esc(r.associateName)+"</span>"+
+          '<span class="mono tiny dim">'+esc(fmtDate(r.workDate))+" · "+fmtTime(r.logonSec)+" → "+fmtTime(r.logoffSec)+"</span>"+
+          '<span class="tiny dim">'+esc(r.equipmentType)+(r.serialNo?" · "+esc(r.serialNo):"")+"</span></li>";
+      }).join("")+"</ul>"+
+      '<div style="display:flex;gap:8px"><button type="button" class="btn" id="import-btn">Import '+
+        parsed.rows.length+' rows</button>'+
+      '<button type="button" class="btn btn-ghost" id="discard-btn">Discard</button></div>';
+    }
+    html+="</div>";
+    box.innerHTML=html; box.hidden=false;
+    // Preview sits below the import cards — pull it into view so a successful
+    // read never looks like "nothing happened" (the original import bug).
+    box.scrollIntoView({behavior:"smooth",block:"start"});
+    var imp=$("import-btn"), dis=$("discard-btn");
+    if (imp) imp.addEventListener("click",function(){
+      var n=pending.rows.length;
+      state.sessions=state.sessions.concat(pending.rows);
+      save(); pending=null; box.hidden=true; box.innerHTML="";
+      $("paste").value=""; $("paste-btn").disabled=true;
+      csvFileName=null; $("csv-status").hidden=true;
+      var notice=$("notice");
+      notice.textContent="Imported "+n+" "+(n===1?"session":"sessions")+". Findings are in the results below.";
+      notice.hidden=false;
+      renderAll();
+    });
+    if (dis) dis.addEventListener("click",function(){
+      pending=null; box.hidden=true; box.innerHTML="";
+      csvFileName=null; $("csv-status").hidden=true;
+    });
+  }
+
+  function runParse(text, source){
+    $("notice").hidden=true; $("file-error").hidden=true;
+    showPreview(parseLogText(text,{
+      associateName:$("fb-name").value.trim()||undefined,
+      employeeNo:$("fb-emp").value.trim()||undefined
+    }),source);
+  }
+
+  $("csv-file").addEventListener("change",function(e){
+    var file=e.target.files&&e.target.files[0];
+    e.target.value="";
+    if (!file) return;
+    // Name the file on screen FIRST, before reading it, so picking a file
+    // always produces visible feedback even if the read then fails.
+    csvFileName=file.name;
+    var status=$("csv-status");
+    status.innerHTML="Reading <strong>"+esc(file.name)+"</strong> — check the preview below.";
+    status.hidden=false; $("file-error").hidden=true;
+    file.text().then(function(text){ runParse(text,"csv"); })
+      .catch(function(){
+        $("preview").hidden=true;
+        var fe=$("file-error");
+        fe.textContent="Couldn't read "+file.name+" — the file couldn't be opened as text. Re-export it as a .csv and try again.";
+        fe.hidden=false;
+      });
+  });
+  $("paste").addEventListener("input",function(){
+    $("paste-btn").disabled=$("paste").value.trim()==="";
+  });
+  $("paste-btn").addEventListener("click",function(){ runParse($("paste").value,"paste"); });
+  $("filter-viol").addEventListener("click",function(){ violationsOnly=true; $("export-preview").hidden=true; renderGaps(); });
+  $("filter-all").addEventListener("click",function(){ violationsOnly=false; $("export-preview").hidden=true; renderGaps(); });
+  $("rules-reset").addEventListener("click",function(){
+    state.rules=JSON.parse(JSON.stringify(DEFAULT_RULES));
+    save(); renderRules(); renderGaps();
+  });
+  $("clear-all").addEventListener("click",function(){
+    if (!confirm("Delete all imported sessions and reset the break windows? This only clears this browser.")) return;
+    state={sessions:[],rules:JSON.parse(JSON.stringify(DEFAULT_RULES))};
+    save(); $("notice").hidden=true; renderAll();
+  });
+
+  function download(blob,name){
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob); a.download=name; a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},5000);
+  }
+  $("export-csv").addEventListener("click",function(){
+    var r=groupedGaps();
+    var q=function(v){return '"'+String(v).replace(/"/g,'""')+'"';};
+    var lines=[["Associate","Employee No.","Date","Gap start","Gap end","Duration (min)",
+      "Off equipment","Off serial","Back on equipment","Back on serial","Violation"].join(",")];
+    r.shown.forEach(function(g){
+      lines.push([g.associateName,g.employeeNo,g.workDate,fmtTime(g.gapStartSec),
+        fmtTime(g.gapEndSec),(g.durationSec/60).toFixed(2),g.prevEquipment,g.prevSerial,
+        g.nextEquipment,g.nextSerial,
+        g.violations.map(function(v){return v.ruleLabel+" over "+v.thresholdMin+"m limit";}).join("; ")
+      ].map(q).join(","));
+    });
+    download(new Blob([lines.join("\r\n")],{type:"text/csv"}),
+      "gap-report-"+(violationsOnly?"violations":"all-gaps")+".csv");
+  });
+  $("export-png").addEventListener("click",function(){
+    try{
+      var r=groupedGaps(), PAD=28, W=760;
+      var rows=[];
+      r.grouped.forEach(function(entry){
+        var parts=entry[0].split("|");
+        rows.push({t:"name",text:parts[0]+(parts[1]?"  #"+parts[1]:"")});
+        [...entry[1].entries()].sort(function(a,b){return a[0].localeCompare(b[0]);})
+          .forEach(function(de){
+            rows.push({t:"date",text:fmtDate(de[0]).toUpperCase()});
+            de[1].forEach(function(g){
+              rows.push({t:"gap",g:g});
+              if (violationsOnly) g.violations.forEach(function(v){
+                rows.push({t:"viol",text:v.ruleLabel+" window "+fmtTimeShort(v.windowStartSec)+
+                  "–"+fmtTimeShort(v.windowEndSec)+" · over the "+v.thresholdMin+
+                  "m limit by "+fmtDur(g.durationSec-v.thresholdMin*60)});
+              });
+            });
+          });
+      });
+      var H=PAD*2+64+rows.reduce(function(h,row){
+        return h+(row.t==="name"?34:row.t==="date"?24:row.t==="gap"?46:19);
+      },0)+36;
+      var canvas=document.createElement("canvas");
+      canvas.width=W*2; canvas.height=H*2;
+      var ctx=canvas.getContext("2d"); ctx.scale(2,2);
+      ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle="#1c1a17"; ctx.font="bold 24px sans-serif";
+      ctx.fillText(violationsOnly?"Break violations":"All gaps (5 minutes or more)",PAD,PAD+24);
+      ctx.font="13px sans-serif"; ctx.fillStyle="#6b665e";
+      ctx.fillText("Exported "+new Date().toLocaleString()+" · "+r.shown.length+
+        (r.shown.length===1?" gap":" gaps")+" · "+r.grouped.length+
+        (r.grouped.length===1?" associate":" associates"),PAD,PAD+46);
+      var y=PAD+64;
+      rows.forEach(function(row){
+        if (row.t==="name"){
+          y+=22; ctx.fillStyle="#1c1a17"; ctx.font="bold 17px sans-serif";
+          ctx.fillText(row.text,PAD,y);
+          ctx.fillRect(PAD,y+6,W-PAD*2,2); y+=12;
+        } else if (row.t==="date"){
+          y+=18; ctx.fillStyle="#6b665e"; ctx.font="bold 11px sans-serif";
+          ctx.fillText(row.text,PAD,y); y+=6;
+        } else if (row.t==="gap"){
+          var g=row.g, isV=g.violations.length>0;
+          ctx.fillStyle=isV?"#b3261e":"#ddd6ca"; ctx.fillRect(PAD,y+4,4,38);
+          ctx.fillStyle="#1c1a17"; ctx.font="600 15px monospace";
+          ctx.fillText(fmtTime(g.gapStartSec)+" → "+fmtTime(g.gapEndSec)+"   "+fmtDur(g.durationSec),PAD+14,y+20);
+          ctx.fillStyle="#6b665e"; ctx.font="12px sans-serif";
+          ctx.fillText("Off "+(g.prevEquipment||"equipment")+(g.prevSerial?" · "+g.prevSerial:"")+
+            " → back on "+(g.nextEquipment||"equipment")+(g.nextSerial?" · "+g.nextSerial:""),PAD+14,y+38);
+          y+=46;
+        } else {
+          y+=15; ctx.fillStyle="#8c1d18"; ctx.font="600 12px sans-serif";
+          ctx.fillText(row.text,PAD+14,y); y+=4;
+        }
+      });
+      ctx.fillStyle="#6b665e"; ctx.font="11px sans-serif";
+      ctx.fillText("Gaps are counted only between a real logoff and the next logon on the same date.",PAD,H-28);
+      ctx.fillText("Gaps under 5 minutes are equipment swaps and are never counted.",PAD,H-13);
+      canvas.toBlob(function(blob){
+        if (!blob) throw new Error("no blob");
+        var name="gap-report-"+(violationsOnly?"violations":"all-gaps")+"-"+
+          new Date().toISOString().slice(0,10)+".png";
+        var url=URL.createObjectURL(blob);
+        var box=$("export-preview");
+        box.innerHTML='<img alt="Exported report image" style="width:100%;border:1px solid var(--border)">';
+        box.querySelector("img").src=url; box.hidden=false;
+        var a=document.createElement("a");
+        a.href=url; a.download=name; a.className="btn"; a.textContent="Download PNG";
+        a.style.marginTop="8px"; box.appendChild(a);
+        box.scrollIntoView({behavior:"smooth",block:"start"});
+      },"image/png");
+    }catch(err){
+      var ee=$("export-error");
+      ee.textContent="Couldn't create the image. Try again."; ee.hidden=false;
+    }
+  });
+
+  renderAll();
+}
+</script>
+</body>
+</html>
